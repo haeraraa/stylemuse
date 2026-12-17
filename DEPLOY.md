@@ -1,4 +1,4 @@
-# Deploy StyleMuse gratis (Render + TiDB Cloud + Backblaze B2)
+# Deploy StyleMuse gratis (Render + TiDB Cloud + Supabase Storage)
 
 > Tier gratis berubah-ubah. Cek batas & syaratnya saat mendaftar. Alur ini belum diuji end-to-end; jalankan sekali sebelum hari presentasi.
 
@@ -15,13 +15,25 @@
 ## 1. Database: TiDB Cloud Starter
 Buat cluster Starter (pilih region Singapore jika ada), buat database `stylemuse`, lalu dari dialog **Connect** salin host, port (4000), user, dan password ke `DB_*`. `MYSQL_ATTR_SSL_CA` sudah diisi di template.
 
-## 2. Gambar produk: Backblaze B2
-1. Buat bucket **Public**.
-2. Buat Application Key. `keyID` -> `AWS_ACCESS_KEY_ID`, `applicationKey` -> `AWS_SECRET_ACCESS_KEY`.
-3. Dari halaman bucket salin **Endpoint** (mis. `s3.us-west-004.backblazeb2.com`):
-   - `AWS_ENDPOINT=https://<endpoint>`
-   - `AWS_DEFAULT_REGION=<bagian region, mis. us-west-004>`
-   - `AWS_URL=https://<nama-bucket>.<endpoint>`
+## 2. Gambar produk: Supabase Storage
+Supabase hanya dipakai untuk menyimpan file (database tetap di TiDB).
+1. Buat akun dan **New project** di supabase.com (plan Free, region Singapore jika ada). Catat **Project reference** (potongan acak di URL project, mis. `abcdefghijklmnop`).
+2. **Storage** > **New bucket**, nama `product-images`, aktifkan **Public bucket**.
+3. **Storage** > **Settings** > **S3 Connection**: aktifkan koneksi lewat protokol S3, catat **Region**, lalu buat **New access key**. Salin Access Key ID dan Secret (secret hanya tampil sekali).
+4. Isi di Render:
+
+| Variabel | Nilai |
+|---|---|
+| `PRODUCT_IMAGE_DISK` | `s3` |
+| `S3_STRIP_ACL` | `true` |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | dari langkah 3 |
+| `AWS_DEFAULT_REGION` | region dari langkah 3 |
+| `AWS_BUCKET` | `product-images` |
+| `AWS_ENDPOINT` | `https://<PROJECT_REF>.storage.supabase.co/storage/v1/s3` |
+| `AWS_URL` | `https://<PROJECT_REF>.supabase.co/storage/v1/object/public/product-images` |
+| `AWS_USE_PATH_STYLE_ENDPOINT` | `true` |
+
+Catatan: project Supabase gratis **dijeda setelah 1 minggu tanpa aktivitas**. Jika gambar tiba-tiba hilang, buka dashboard Supabase dan klik **Resume project**. Cek statusnya sebelum hari presentasi.
 
 ## 3. Aplikasi: Render
 1. New + > **Web Service** > pilih repo > Runtime **Docker**, plan **Free**, region **Singapore**
@@ -49,7 +61,8 @@ File di `database/migrations/` kini menghasilkan skema yang sama dengan script S
 | Gejala | Penyebab / solusi |
 |---|---|
 | Container langsung berhenti, log "APP_KEY belum diisi" | Isi `APP_KEY` di Environment Render |
-| Gambar tidak muncul | Bucket belum Public, atau `AWS_URL` salah |
+| Gambar tidak muncul | Bucket belum Public, `AWS_URL` salah, atau project Supabase sedang dijeda |
+| Upload gambar gagal (error S3) | `S3_STRIP_ACL=true`, `AWS_USE_PATH_STYLE_ENDPOINT=true`, S3 Connection aktif, region sesuai |
 | Error "Class ... S3 ... not found" | Langkah 0.1 belum dilakukan / `composer.lock` belum di-commit |
 | Halaman tanpa CSS / mixed content | `APP_URL` harus diawali `https://` |
 | Error SSL ke database | `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt` |

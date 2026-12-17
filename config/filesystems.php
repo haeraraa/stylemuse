@@ -54,7 +54,9 @@ return [
         ],
 
         's3' => [
-            'driver' => 's3',
+            // 's3-compat' = same S3 driver, but without the x-amz-acl header (see AppServiceProvider).
+            // Needed for S3-compatible stores that do not implement ACLs, e.g. Supabase Storage.
+            'driver' => env('S3_STRIP_ACL', false) ? 's3-compat' : 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION'),
@@ -63,6 +65,9 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => true,
+            // Newer AWS SDK versions add checksum headers by default; many S3-compatible stores reject or ignore them.
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
             'report' => false,
         ],
 

@@ -21,7 +21,8 @@ services:
       - { key: CACHE_STORE, value: file }
       - { key: QUEUE_CONNECTION, value: sync }
       - { key: PRODUCT_IMAGE_DISK, value: s3 }
-      - { key: AWS_USE_PATH_STYLE_ENDPOINT, value: "false" }
+      - { key: AWS_USE_PATH_STYLE_ENDPOINT, value: "true" }
+      - { key: S3_STRIP_ACL, value: "true" }
       - { key: MIDTRANS_IS_PRODUCTION, value: "false" }
       - { key: SHIPMENT_SIMULATION, value: "true" }
       - { key: AUTO_SEED, value: "true" }
