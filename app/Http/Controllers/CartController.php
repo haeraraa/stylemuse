@@ -13,9 +13,11 @@ class CartController extends Controller
     {
         $cart = auth()->user()->getOrCreateCart();
         $cart->load('items.variant.product');
-        $shippingOptions = $shippingService->getOptions();
+        $usesRajaOngkir = $shippingService->usesRajaOngkir();
+        // With RajaOngkir enabled the list is filled by /shipping/options once an address is known.
+        $shippingOptions = $usesRajaOngkir ? [] : $shippingService->getOptions();
 
-        return view('cart.index', compact('cart', 'shippingOptions'));
+        return view('cart.index', compact('cart', 'shippingOptions', 'usesRajaOngkir'));
     }
 
     public function add(Request $request)

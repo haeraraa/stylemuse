@@ -15,6 +15,7 @@ class Address extends Model
         'city',
         'district',
         'postal_code',
+        'destination_id',
         'full_address',
         'delivery_notes',
         'is_default',
@@ -25,6 +26,16 @@ class Address extends Model
         return [
             'is_default' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // If the location changes, the cached RajaOngkir destination ID is no longer valid.
+        static::updating(function (Address $address) {
+            if ($address->isDirty(['province', 'city', 'district', 'postal_code']) && !$address->isDirty('destination_id')) {
+                $address->destination_id = null;
+            }
+        });
     }
 
     public function user(): BelongsTo

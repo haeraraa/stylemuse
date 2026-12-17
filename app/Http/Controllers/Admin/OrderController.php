@@ -114,4 +114,13 @@ class OrderController extends Controller
 
         return back()->with('success', "Lokasi pengiriman diperbarui ke: {$shipment->current_location}");
     }
+
+    public function syncTracking(Order $order, ShippingService $shippingService)
+    {
+        $order->load('shipment');
+
+        $result = $shippingService->syncTrackingFromCourier($order);
+
+        return back()->with($result['success'] ? 'success' : 'error', $result['message']);
+    }
 }

@@ -104,6 +104,22 @@
                                 <div>Lokasi Terkini (Dummy Tracking): <span class="font-semibold text-emerald-700">{{ $trackingDetails['current_location'] ?? 'Belum dikirim' }}</span></div>
                             </div>
 
+                            @if ($order->order_status === 'shipped')
+                                <p class="text-[11px] text-gray-500 pt-1">
+                                    Status Delivered berubah otomatis: dari tracking kurir (resi asli), konfirmasi pembeli, atau setelah {{ config('shipping.auto_complete_days') }} hari sejak dikirim.
+                                </p>
+                            @endif
+
+                            @if ($order->order_status === 'shipped' && !empty($order->shipment?->tracking_number))
+                                <form action="{{ route('admin.orders.sync-tracking', $order) }}" method="POST" class="pt-2">
+                                    @csrf
+                                    <button type="submit" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded transition">
+                                        Sinkronkan Tracking dari Kurir (RajaOngkir) &rarr;
+                                    </button>
+                                    <p class="text-[11px] text-gray-500 mt-1">Isi nomor resi asli di form status, lalu sinkronkan. Status otomatis menjadi Delivered saat paket diterima.</p>
+                                </form>
+                            @endif
+
                             @if (in_array($order->order_status, ['processing', 'shipped']))
                                 <form action="{{ route('admin.orders.advance-shipment', $order) }}" method="POST" class="pt-2">
                                     @csrf

@@ -42,23 +42,55 @@
                     </div>
                 </div>
             @else
+                @php
+                    $initialAddress = auth()->user()->addresses->firstWhere('is_default', true) ?? auth()->user()->addresses->first();
+                    $initialAddressId = $initialAddress?->id ?? '';
+                @endphp
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8"
                      x-data="{
                          subtotal: {{ (int) round($cart->subtotal) }},
-                         selectedShipping: '{{ old('shipping_option', $shippingOptions[0]['code']) }}',
-                         shippingFees: {
-                             @foreach ($shippingOptions as $opt)
-                                 '{{ $opt['code'] }}': {{ (int) $opt['fee'] }},
-                             @endforeach
+                         usesRajaOngkir: {{ $usesRajaOngkir ? 'true' : 'false' }},
+                         addressId: '{{ $initialAddressId }}',
+                         options: @js($shippingOptions),
+                         selectedShipping: '{{ old('shipping_option', '') }}',
+                         loadingShipping: false,
+                         shippingNote: '',
+                         get selectedOption() {
+                             return this.options.find(o => o.code === this.selectedShipping) || null;
                          },
                          get shippingFee() {
-                             return this.shippingFees[this.selectedShipping] ?? 0;
+                             return this.selectedOption ? this.selectedOption.fee : 0;
                          },
                          get grandTotal() {
                              return this.subtotal + this.shippingFee;
                          },
                          formatRupiah(amount) {
                              return 'Rp ' + new Intl.NumberFormat('id-ID').format(amount);
+                         },
+                         async loadShipping() {
+                             if (!this.addressId) { return; }
+                             this.loadingShipping = true;
+                             this.shippingNote = '';
+                             try {
+                                 const res = await fetch('{{ route('shipping.options') }}?address_id=' + encodeURIComponent(this.addressId), { headers: { 'Accept': 'application/json' } });
+                                 if (!res.ok) { throw new Error('bad status'); }
+                                 const data = await res.json();
+                                 this.options = data.options || [];
+                                 this.shippingNote = data.message || '';
+                             } catch (e) {
+                                 this.shippingNote = 'Gagal memuat tarif pengiriman. Muat ulang halaman.';
+                             }
+                             if (!this.options.some(o => o.code === this.selectedShipping)) {
+                                 this.selectedShipping = this.options.length ? this.options[0].code : '';
+                             }
+                             this.loadingShipping = false;
+                         },
+                         init() {
+                             if (this.usesRajaOngkir) {
+                                 this.loadShipping();
+                             } else if (!this.selectedShipping && this.options.length) {
+                                 this.selectedShipping = this.options[0].code;
+                             }
                          }
                      }">
                     <!-- Items Column -->
@@ -162,7 +194,7 @@
                                             + Add Shipping Address
                                         </a>
                                     @else
-                                        <select name="address_id" id="address_id" required class="block w-full border-[#E8E1D9] text-xs py-2.5 focus:border-[#332A26] focus:ring-[#332A26]">
+                                        <select name="address_id" id="address_id" required x-model="addressId" @change="loadShipping()" class="block w-full border-[#E8E1D9] text-xs py-2.5 focus:border-[#332A26] focus:ring-[#332A26]">
                                             @foreach (auth()->user()->addresses as $addr)
                                                 <option value="{{ $addr->id }}" {{ $addr->is_default ? 'selected' : '' }}>
                                                     {{ $addr->recipient_name }} &bull; {{ $addr->city }} ({{ $addr->phone }})
@@ -178,32 +210,33 @@
                                         Pilih Ekspedisi Pengiriman
                                     </label>
                                     <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                        @foreach ($shippingOptions as $opt)
-                                            <label class="cursor-pointer block">
-                                                <input type="radio" name="shipping_option" value="{{ $opt['code'] }}"
+                                        <div x-show="loadingShipping" class="text-[11px] text-[#8A7E77] p-3 border border-dashed border-[#E8E1D9]">
+                                            Menghitung ongkos kirim...
+                                        </div>
+                                        <div x-show="shippingNote && !loadingShipping" class="text-[11px] text-[#8C6D58] bg-[#F7F2EE] border border-[#E8E1D9] p-2.5" x-text="shippingNote"></div>
+                                        <div x-show="!loadingShipping && options.length === 0" class="text-[11px] text-[#8A7E77] p-3 border border-dashed border-[#E8E1D9]">
+                                            Pilih alamat pengiriman untuk melihat ongkos kirim.
+                                        </div>
+                                        <template x-for="opt in options" :key="opt.code">
+                                            <label class="cursor-pointer block" x-show="!loadingShipping">
+                                                <input type="radio" name="shipping_option" :value="opt.code"
                                                        x-model="selectedShipping" class="sr-only">
-                                                <div :class="selectedShipping === '{{ $opt['code'] }}' ? 'border-[#332A26] bg-[#F7F2EE] ring-1 ring-[#332A26]' : 'border-[#E8E1D9] bg-white hover:border-[#8C6D58]'"
+                                                <div :class="selectedShipping === opt.code ? 'border-[#332A26] bg-[#F7F2EE] ring-1 ring-[#332A26]' : 'border-[#E8E1D9] bg-white hover:border-[#8C6D58]'"
                                                      class="border p-3 transition flex items-center justify-between gap-3">
                                                     <div class="space-y-0.5">
                                                         <div class="flex items-center gap-2">
-                                                            <span class="font-bold text-xs text-[#231D1A]">{{ $opt['courier'] }}</span>
-                                                            <span class="text-[11px] text-[#423A36]">{{ $opt['service'] }}</span>
-                                                            <span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 bg-[#EAF0E8] text-[#4A6B53] font-semibold">
-                                                                {{ $opt['badge'] }}
-                                                            </span>
+                                                            <span class="font-bold text-xs text-[#231D1A]" x-text="opt.courier"></span>
+                                                            <span class="text-[11px] text-[#423A36]" x-text="opt.service"></span>
+                                                            <span x-show="opt.badge" class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 bg-[#EAF0E8] text-[#4A6B53] font-semibold" x-text="opt.badge"></span>
                                                         </div>
-                                                        <span class="text-[10px] text-[#8A7E77] block">
-                                                            Estimasi tiba {{ $opt['eta'] }} &bull; Asal: Jakarta Selatan
-                                                        </span>
+                                                        <span class="text-[10px] text-[#8A7E77] block" x-text="'Estimasi tiba ' + opt.eta + ' • Asal: Jakarta Selatan'"></span>
                                                     </div>
                                                     <div class="text-right shrink-0">
-                                                        <span class="font-bold text-xs text-[#332A26]">
-                                                            Rp {{ number_format($opt['fee'], 0, ',', '.') }}
-                                                        </span>
+                                                        <span class="font-bold text-xs text-[#332A26]" x-text="formatRupiah(opt.fee)"></span>
                                                     </div>
                                                 </div>
                                             </label>
-                                        @endforeach
+                                        </template>
                                     </div>
                                 </div>
 
@@ -213,7 +246,7 @@
                                               class="block w-full border-[#E8E1D9] text-xs focus:border-[#332A26] focus:ring-[#332A26]"></textarea>
                                 </div>
 
-                                <button type="submit" @disabled(auth()->user()->addresses->isEmpty())
+                                <button type="submit" :disabled="{{ auth()->user()->addresses->isEmpty() ? 'true' : 'false' }} || loadingShipping || !selectedShipping"
                                         class="w-full py-3.5 bg-[#332A26] hover:bg-[#241D1A] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs uppercase tracking-[0.2em] font-medium transition">
                                     Place Order &rarr;
                                 </button>

@@ -2,12 +2,212 @@
 
 namespace App\Services;
 
+use App\Models\Address;
+use App\Models\Cart;
 use App\Models\Order;
 use App\Models\Shipment;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class ShippingService
 {
+    public function __construct(protected RajaOngkirService $rajaOngkir)
+    {
+    }
+
+    /**
+     * Total parcel weight (grams) for a cart. Products have no weight column yet,
+     * so each item uses the configured default weight.
+     */
+    public function cartWeightGrams(Cart $cart): int
+    {
+        $perItem = max(1, (int) config('services.rajaongkir.default_item_weight', 500));
+        $quantity = (int) $cart->items->sum('quantity');
+
+        return max($perItem, $quantity * $perItem);
+    }
+
+    public function usesRajaOngkir(): bool
+    {
+        return $this->rajaOngkir->isConfigured();
+    }
+
+    /**
+     * Live RajaOngkir tariffs for an address, falling back to the static table
+     * when the API is not configured, down, or does not recognise the address.
+     *
+     * @return array{source: string, options: array, message: ?string}
+     */
+    public function quoteForAddress(Address $address, int $weightGrams): array
+    {
+        $message = null;
+
+        if ($this->rajaOngkir->isConfigured()) {
+            $destinationId = $this->rajaOngkir->resolveDestinationId($address);
+
+            if ($destinationId) {
+                $options = $this->rajaOngkir->calculateCost($this->rajaOngkir->originId(), $destinationId, $weightGrams);
+
+                if (!empty($options)) {
+                    return ['source' => 'rajaongkir', 'options' => $options, 'message' => null];
+                }
+
+                $message = 'Tarif RajaOngkir sedang tidak tersedia, memakai tarif standar.';
+            } else {
+                $message = 'Alamat belum dikenali RajaOngkir (periksa kecamatan, kota & kode pos), memakai tarif standar.';
+            }
+        }
+
+        return ['source' => 'static', 'options' => $this->getOptions(), 'message' => $message];
+    }
+
+    /**
+     * Server-side lookup of the option a customer picked, so the fee can never be tampered with client-side.
+     */
+    public function resolveOption(Address $address, ?string $code, int $weightGrams): ?array
+    {
+        $quote = $this->quoteForAddress($address, $weightGrams);
+
+        foreach ($quote['options'] as $option) {
+            if ($option['code'] === $code) {
+                return $option;
+            }
+        }
+
+        // Static table keeps its legacy "fall back to the first option" behaviour.
+        return $quote['source'] === 'static' ? $this->findOption($code) : null;
+    }
+
+    /**
+     * True for tracking numbers produced by generateTrackingNumber() (not real courier waybills).
+     */
+    public function isDummyTracking(?string $trackingNumber): bool
+    {
+        return (bool) preg_match('/^(JNE|JT|SC|ANT)\d{6}[A-Z0-9]{6}$/', (string) $trackingNumber);
+    }
+
+    /**
+     * Mark an order as delivered and append a final entry to the tracking log.
+     * Shared by customer confirmation and the auto-complete job.
+     */
+    public function markDelivered(Order $order, string $description): Shipment
+    {
+        $shipment = $order->shipment ?? $this->initializeShipmentForOrder($order);
+        $milestones = $this->getRouteMilestones($order);
+        $location = end($milestones)['location'];
+
+        $history = $shipment->tracking_history ?? [];
+        $history[] = [
+            'location' => $location,
+            'description' => $description,
+            'timestamp' => now()->toIso8601String(),
+        ];
+
+        $shipment->update([
+            'status' => 'delivered',
+            'current_location' => $location,
+            'tracking_history' => $history,
+            'delivered_at' => $shipment->delivered_at ?? now(),
+        ]);
+
+        if ($order->order_status !== 'delivered') {
+            $order->update(['order_status' => 'delivered']);
+        }
+
+        return $shipment->fresh();
+    }
+
+    /**
+     * Demo automation: move a dummy shipment to its next milestone once $intervalMinutes have
+     * passed since the last update. Real waybills are never touched. Returns true if it moved.
+     */
+    public function progressDummyIfDue(Order $order, int $intervalMinutes): bool
+    {
+        $shipment = $order->shipment;
+
+        if (!$shipment || !$this->isDummyTracking($shipment->tracking_number)) {
+            return false;
+        }
+
+        $history = $shipment->tracking_history ?? [];
+        $lastStamp = !empty($history) ? (end($history)['timestamp'] ?? null) : null;
+        $lastAt = $lastStamp ? Carbon::parse($lastStamp) : ($shipment->shipped_at ?? $shipment->created_at);
+
+        if ($lastAt->copy()->addMinutes($intervalMinutes)->isFuture()) {
+            return false;
+        }
+
+        $this->advanceDummyLocation($order);
+
+        return true;
+    }
+
+    /**
+     * Pull the real tracking history for a shipment's waybill from RajaOngkir and store it.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function syncTrackingFromCourier(Order $order): array
+    {
+        $shipment = $order->shipment;
+
+        if (!$shipment || !$shipment->tracking_number) {
+            return ['success' => false, 'message' => 'Belum ada nomor resi untuk disinkronkan.'];
+        }
+
+        if (!$this->rajaOngkir->hasApiKey()) {
+            return ['success' => false, 'message' => 'RAJAONGKIR_API_KEY belum diisi di .env.'];
+        }
+
+        $courierCode = RajaOngkirService::courierCodeFromName($shipment->courier);
+        $data = $this->rajaOngkir->trackWaybill($shipment->tracking_number, $courierCode, $order->phone);
+
+        if (!$data) {
+            return ['success' => false, 'message' => 'Resi belum ditemukan di sistem kurir (resi dummy/otomatis tidak bisa dilacak, gunakan nomor resi asli).'];
+        }
+
+        $history = collect($data['manifest'] ?? [])->map(function ($m) {
+            $stamp = trim(($m['manifest_date'] ?? '') . ' ' . ($m['manifest_time'] ?? ''));
+
+            try {
+                $time = Carbon::parse($stamp, 'Asia/Jakarta')->toIso8601String();
+            } catch (\Throwable) {
+                $time = now()->toIso8601String();
+            }
+
+            return [
+                'location' => ($m['city_name'] ?? '') ?: 'Kurir',
+                'description' => ($m['manifest_description'] ?? '') ?: '-',
+                'timestamp' => $time,
+            ];
+        })->sortBy('timestamp')->values()->all();
+
+        if (empty($history)) {
+            return ['success' => false, 'message' => 'Kurir belum memiliki riwayat pelacakan untuk resi ini.'];
+        }
+
+        $delivered = (bool) ($data['delivered'] ?? false);
+        $last = end($history);
+
+        $shipment->update([
+            'tracking_history' => $history,
+            'current_location' => $last['location'],
+            'status' => $delivered ? 'delivered' : 'in_transit',
+            'delivered_at' => $delivered ? ($shipment->delivered_at ?? now()) : $shipment->delivered_at,
+        ]);
+
+        if ($delivered && $order->order_status !== 'delivered') {
+            $order->update(['order_status' => 'delivered']);
+        }
+
+        return [
+            'success' => true,
+            'message' => $delivered
+                ? 'Paket sudah diterima. Status pesanan diperbarui menjadi Delivered.'
+                : "Tracking disinkronkan dari kurir. Lokasi terkini: {$last['location']}.",
+        ];
+    }
+
     /**
      * Available expedition options for checkout.
      */

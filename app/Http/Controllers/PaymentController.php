@@ -82,6 +82,30 @@ class PaymentController extends Controller
     }
 
     /**
+     * JSON endpoint polled by the order page so payment status updates without a manual check.
+     */
+    public function status(Order $order): JsonResponse
+    {
+        if ($order->user_id !== auth()->id()) {
+            abort(403);
+        }
+
+        if ($order->payment_status === 'pending' && $order->order_status !== 'cancelled') {
+            $result = $this->midtrans->syncStatus($order);
+        } else {
+            $result = [
+                'payment_status' => $order->payment_status,
+                'order_status' => $order->order_status,
+            ];
+        }
+
+        return response()->json([
+            'payment_status' => $result['payment_status'],
+            'order_status' => $result['order_status'],
+        ]);
+    }
+
+    /**
      * Redirect callback after customer finishes Midtrans Snap checkout.
      */
     public function finish(Order $order, Request $request): RedirectResponse
@@ -97,7 +121,7 @@ class PaymentController extends Controller
             }
         }
 
-        return redirect()->route('orders.show', $order)->with('success', 'Proses pembayaran Midtrans telah diterima. Klik "Cek Status Midtrans" jika status belum berubah.');
+        return redirect()->route('orders.show', $order)->with('success', 'Proses pembayaran Midtrans telah diterima. Status pesanan akan diperbarui otomatis begitu pembayaran terdeteksi.');
     }
 
     /**

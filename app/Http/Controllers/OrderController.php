@@ -64,7 +64,15 @@ class OrderController extends Controller
         }
 
         $address = auth()->user()->addresses()->findOrFail($request->address_id);
-        $shipping = $shippingService->findOption($request->input('shipping_option'));
+        $shipping = $shippingService->resolveOption(
+            $address,
+            $request->input('shipping_option'),
+            $shippingService->cartWeightGrams($cart)
+        );
+
+        if (!$shipping) {
+            return back()->with('error', 'Opsi pengiriman tidak tersedia untuk alamat ini. Silakan pilih ulang ekspedisi.');
+        }
 
         $order = DB::transaction(function () use ($cart, $address, $request, $shipping) {
             $subtotal = $cart->subtotal;
@@ -143,6 +151,22 @@ class OrderController extends Controller
         $shipment = $shippingService->advanceDummyLocation($order);
 
         return back()->with('success', "Update pelacakan kurir: Paket kini berada di {$shipment->current_location}.");
+    }
+
+    public function confirmReceived(Order $order, ShippingService $shippingService)
+    {
+        if ($order->user_id !== auth()->id()) {
+            abort(403);
+        }
+
+        if ($order->order_status !== 'shipped') {
+            return back()->with('error', 'Pesanan hanya bisa dikonfirmasi saat sedang dalam pengiriman.');
+        }
+
+        $order->load('shipment');
+        $shippingService->markDelivered($order, "Paket dikonfirmasi diterima oleh {$order->recipient_name} melalui StyleMuse.");
+
+        return back()->with('success', 'Terima kasih! Pesanan Anda ditandai sudah diterima.');
     }
 
     public function cancel(Order $order)

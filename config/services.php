@@ -35,6 +35,19 @@ return [
         ],
     ],
 
+    'rajaongkir' => [
+        // Komerce-era RajaOngkir API (rajaongkir.komerce.id). Key from the "Shipping Cost" section of the Komerce dashboard.
+        'api_key' => env('RAJAONGKIR_API_KEY', ''),
+        'base_url' => env('RAJAONGKIR_BASE_URL', 'https://rajaongkir.komerce.id/api/v1'),
+        // Destination ID of the store's location (find it with: php artisan rajaongkir:search "kebayoran baru")
+        'origin_id' => env('RAJAONGKIR_ORIGIN_ID', ''),
+        // Couriers to quote, colon separated (see RajaOngkir docs for supported codes)
+        'couriers' => env('RAJAONGKIR_COURIERS', 'jne:sicepat:jnt:anteraja'),
+        // Products have no weight column yet, so every item is assumed to weigh this many grams
+        'default_item_weight' => (int) env('RAJAONGKIR_ITEM_WEIGHT', 500),
+        'timeout' => (int) env('RAJAONGKIR_TIMEOUT', 10),
+    ],
+
     'midtrans' => [
         'merchant_id' => env('MIDTRANS_MERCHANT_ID', ''),
         'client_key' => env('MIDTRANS_CLIENT_KEY', ''),

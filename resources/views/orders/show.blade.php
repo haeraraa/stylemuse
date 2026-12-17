@@ -163,7 +163,18 @@
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-3">
+                        <div class="flex flex-col items-end gap-2">
+                            @if ($order->order_status === 'shipped')
+                                <form action="{{ route('orders.confirm-received', $order) }}" method="POST" onsubmit="return confirm('Pastikan paket sudah Anda terima. Lanjutkan?');">
+                                    @csrf
+                                    <button type="submit" class="text-[10px] uppercase tracking-wider font-bold px-3 py-1.5 bg-[#332A26] text-white hover:bg-[#241D1A] transition">
+                                        Pesanan Diterima &#10003;
+                                    </button>
+                                </form>
+                                <p class="text-[10px] text-[#8A7E77] text-right max-w-[220px]">
+                                    Otomatis dianggap diterima {{ config('shipping.auto_complete_days') }} hari setelah dikirim.
+                                </p>
+                            @endif
                             @if ($order->order_status === 'shipped' && empty($midtransConfig['is_production']))
                                 <form action="{{ route('orders.simulate-shipment', $order) }}" method="POST">
                                     @csrf
@@ -316,10 +327,52 @@
                         </div>
 
                         <!-- Midtrans Payment Status & Actions -->
+                        @php
+                            $shouldPoll = !empty($midtransConfig['has_live_keys'])
+                                && $order->payment_status === 'pending'
+                                && $order->order_status !== 'cancelled';
+                        @endphp
                         <div class="pt-4 border-t border-[#F0EBE5] space-y-3"
                              x-data="{
                                  loading: false,
                                  errorMsg: '',
+                                 shouldPoll: {{ $shouldPoll ? 'true' : 'false' }},
+                                 polling: false,
+                                 pollTimer: null,
+                                 pollCount: 0,
+                                 statusMsg: '',
+                                 init() {
+                                     if (this.shouldPoll) { this.startPolling(); }
+                                 },
+                                 startPolling() {
+                                     if (this.pollTimer) { return; }
+                                     this.polling = true;
+                                     this.pollTimer = setInterval(() => this.checkNow(), 4000);
+                                 },
+                                 stopPolling() {
+                                     clearInterval(this.pollTimer);
+                                     this.pollTimer = null;
+                                     this.polling = false;
+                                 },
+                                 async checkNow() {
+                                     if (document.hidden) { return; }
+                                     this.pollCount++;
+                                     if (this.pollCount > 450) { this.stopPolling(); return; }
+                                     try {
+                                         const res = await fetch('{{ route('payment.status', $order) }}', { headers: { 'Accept': 'application/json' } });
+                                         if (!res.ok) { return; }
+                                         const data = await res.json();
+                                         if (data.payment_status === 'paid') {
+                                             this.stopPolling();
+                                             this.statusMsg = 'Pembayaran terdeteksi! Memuat ulang halaman...';
+                                             if (window.snap) { try { window.snap.hide(); } catch (e) {} }
+                                             setTimeout(() => window.location.reload(), 800);
+                                         } else if (data.payment_status !== 'pending' || data.order_status === 'cancelled') {
+                                             this.stopPolling();
+                                             window.location.reload();
+                                         }
+                                     } catch (e) {}
+                                 },
                                  async payWithMidtrans() {
                                      this.loading = true;
                                      this.errorMsg = '';
@@ -340,8 +393,8 @@
                                          }
                                          if (!data.is_mock && window.snap && data.snap_token) {
                                              window.snap.pay(data.snap_token, {
-                                                 onSuccess: () => { window.location.href = '{{ route('payment.finish', $order) }}'; },
-                                                 onPending: () => { window.location.href = '{{ route('payment.finish', $order) }}'; },
+                                                 onSuccess: () => { this.stopPolling(); window.location.href = '{{ route('payment.finish', $order) }}'; },
+                                                 onPending: () => { this.statusMsg = 'Menunggu pembayaran... status akan terdeteksi otomatis.'; this.startPolling(); },
                                                  onError: () => { this.errorMsg = 'Pembayaran Midtrans gagal atau dibatalkan.'; this.loading = false; },
                                                  onClose: () => { this.loading = false; }
                                              });
@@ -396,12 +449,22 @@
                                         </span>
                                     </div>
 
+                                    @if (!empty($midtransConfig['has_live_keys']))
+                                        <div x-show="polling || statusMsg" x-cloak class="flex items-center gap-2 text-[11px] text-[#4A6B53] bg-[#EAF0E8] border border-[#D5E2D2] px-3 py-2">
+                                            <span class="relative flex h-2 w-2">
+                                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4A6B53] opacity-60"></span>
+                                                <span class="relative inline-flex rounded-full h-2 w-2 bg-[#4A6B53]"></span>
+                                            </span>
+                                            <span x-text="statusMsg || 'Menunggu pembayaran — status dicek otomatis, tidak perlu klik apa pun.'"></span>
+                                        </div>
+                                    @endif
+
                                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
                                         @if (!empty($midtransConfig['has_live_keys']))
                                             <form action="{{ route('payment.check-status', $order) }}" method="POST">
                                                 @csrf
-                                                <button type="submit" class="px-3 py-1.5 border border-[#332A26] text-[#332A26] hover:bg-[#332A26] hover:text-white text-[11px] font-semibold transition">
-                                                    Cek Status Midtrans
+                                                <button type="submit" class="text-[#8A7E77] hover:text-[#332A26] underline text-[11px]">
+                                                    Cek manual
                                                 </button>
                                             </form>
                                             <a href="https://simulator.sandbox.midtrans.com/" target="_blank" class="text-[#8C6D58] hover:text-[#332A26] underline text-[11px] font-semibold">

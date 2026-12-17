@@ -7,6 +7,7 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\AddressController;
+use App\Http\Controllers\ShippingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
@@ -47,16 +48,21 @@ Route::middleware('auth')->group(function () {
     Route::patch('/cart/{cartItem}', [CartController::class, 'update'])->name('cart.update');
     Route::delete('/cart/{cartItem}', [CartController::class, 'remove'])->name('cart.remove');
 
+    // Shipping tariffs (RajaOngkir with static fallback)
+    Route::get('/shipping/options', [ShippingController::class, 'options'])->name('shipping.options');
+
     // Orders (customer)
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::post('/orders/checkout', [OrderController::class, 'checkout'])->name('orders.checkout');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+    Route::post('/orders/{order}/confirm-received', [OrderController::class, 'confirmReceived'])->name('orders.confirm-received');
     Route::post('/orders/{order}/simulate-shipment', [OrderController::class, 'simulateShipmentProgress'])->name('orders.simulate-shipment');
 
     // Payments (Midtrans Snap & Sandbox)
     Route::post('/orders/{order}/pay', [PaymentController::class, 'pay'])->name('payment.pay');
     Route::post('/orders/{order}/payment/check-status', [PaymentController::class, 'checkStatus'])->name('payment.check-status');
+    Route::get('/orders/{order}/payment/status', [PaymentController::class, 'status'])->name('payment.status');
     Route::get('/orders/{order}/payment-finish', [PaymentController::class, 'finish'])->name('payment.finish');
     Route::get('/orders/{order}/midtrans-sandbox', [PaymentController::class, 'sandboxCheckout'])->name('payment.sandbox-checkout');
     Route::post('/orders/{order}/simulate-success', [PaymentController::class, 'simulateSuccess'])->name('payment.simulate-success');
@@ -80,6 +86,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
     Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.update-status');
     Route::post('/orders/{order}/shipment/advance', [AdminOrderController::class, 'advanceShipment'])->name('orders.advance-shipment');
+    Route::post('/orders/{order}/shipment/sync', [AdminOrderController::class, 'syncTracking'])->name('orders.sync-tracking');
 
     // Inventory
     Route::get('/inventory', [AdminInventoryController::class, 'index'])->name('inventory.index');

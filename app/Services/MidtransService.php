@@ -323,6 +323,88 @@ class MidtransService
     }
 
     /**
+     * Lightweight status sync used by the order page's auto-polling.
+     *
+     * Unlike checkTransactionStatus(), this stays quiet while the customer has not
+     * paid yet: it does not write a PaymentEvent on every poll, and it treats
+     * Midtrans' "transaction doesn't exist yet" reply (HTTP 200 with status_code 404
+     * in the body) as plain "pending" instead of an error.
+     */
+    public function syncStatus(Order $order): array
+    {
+        $current = [
+            'success' => true,
+            'payment_status' => $order->payment_status,
+            'order_status' => $order->order_status,
+        ];
+
+        if (!$this->hasLiveKeys()) {
+            return $current;
+        }
+
+        try {
+            $response = Http::withBasicAuth($this->serverKey, '')
+                ->acceptJson()
+                ->timeout(10)
+                ->get("{$this->apiBaseUrl}/{$order->order_number}/status");
+
+            if (!$response->successful()) {
+                return $current;
+            }
+
+            $data = $response->json() ?? [];
+
+            // Customer opened Snap but has not picked a payment channel yet.
+            if ((string) ($data['status_code'] ?? '200') === '404' || empty($data['transaction_status'])) {
+                return $current;
+            }
+
+            $transactionStatus = strtolower($data['transaction_status']);
+            $fraudStatus = strtolower($data['fraud_status'] ?? 'accept');
+
+            $mapped = match (true) {
+                $transactionStatus === 'settlement',
+                $transactionStatus === 'capture' && $fraudStatus === 'accept' => 'paid',
+                $transactionStatus === 'expire' => 'expired',
+                in_array($transactionStatus, ['deny', 'cancel', 'failure']) => 'failed',
+                in_array($transactionStatus, ['refund', 'partial_refund']) => 'refunded',
+                default => 'pending',
+            };
+
+            $payment = Payment::where('order_id', $order->id)
+                ->where('provider', 'midtrans')
+                ->latest()
+                ->first();
+
+            $vaNumber = $data['va_numbers'][0]['va_number']
+                ?? $data['permata_va_number']
+                ?? $data['bill_key']
+                ?? null;
+
+            $nothingNew = $mapped === 'pending'
+                && $payment
+                && $payment->status === 'pending'
+                && ($payment->va_number || !$vaNumber);
+
+            if ($nothingNew) {
+                return $current;
+            }
+
+            $result = $this->applyMidtransPayload($order, $data, 'api.auto_poll');
+            $fresh = $result['order'] ?? $order->fresh();
+
+            return [
+                'success' => true,
+                'payment_status' => $fresh->payment_status,
+                'order_status' => $fresh->order_status,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Midtrans auto status sync failed: ' . $e->getMessage());
+            return $current;
+        }
+    }
+
+    /**
      * Handle incoming Midtrans HTTP Notification Webhook.
      */
     public function handleNotification(array $payload): array
