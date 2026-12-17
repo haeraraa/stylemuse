@@ -522,15 +522,20 @@ class MidtransService
             $order->update(['payment_status' => 'refunded']);
         }
 
-        PaymentEvent::create([
-            'payment_id' => $payment->id,
-            'provider' => 'midtrans',
-            'provider_event_id' => ($payload['transaction_id'] ?? $order->order_number) . '_' . $transactionStatus . '_' . time(),
-            'event_type' => "midtrans.{$source}.{$transactionStatus}",
-            'payload' => $payload,
-            'processing_status' => 'processed',
-            'processed_at' => now(),
-        ]);
+        // firstOrCreate: a webhook and the auto-poll can report the same status within the same second.
+        PaymentEvent::firstOrCreate(
+            [
+                'provider' => 'midtrans',
+                'provider_event_id' => ($payload['transaction_id'] ?? $order->order_number) . '_' . $transactionStatus . '_' . time(),
+            ],
+            [
+                'payment_id' => $payment->id,
+                'event_type' => "midtrans.{$source}.{$transactionStatus}",
+                'payload' => $payload,
+                'processing_status' => 'processed',
+                'processed_at' => now(),
+            ]
+        );
 
         return [
             'success' => true,
@@ -579,20 +584,24 @@ class MidtransService
             ]
         );
 
-        PaymentEvent::create([
-            'payment_id' => $payment->id,
-            'provider' => 'midtrans',
-            'provider_event_id' => 'MT_SIM_' . time(),
-            'event_type' => 'midtrans.sandbox.settlement',
-            'payload' => [
-                'order_id' => $order->order_number,
-                'gross_amount' => $order->total_amount,
-                'transaction_status' => 'settlement',
-                'channel' => $channel,
+        PaymentEvent::firstOrCreate(
+            [
+                'provider' => 'midtrans',
+                'provider_event_id' => 'MT_SIM_' . time(),
             ],
-            'processing_status' => 'processed',
-            'processed_at' => now(),
-        ]);
+            [
+                'payment_id' => $payment->id,
+                'event_type' => 'midtrans.sandbox.settlement',
+                'payload' => [
+                    'order_id' => $order->order_number,
+                    'gross_amount' => $order->total_amount,
+                    'transaction_status' => 'settlement',
+                    'channel' => $channel,
+                ],
+                'processing_status' => 'processed',
+                'processed_at' => now(),
+            ]
+        );
 
         return true;
     }

@@ -21,7 +21,7 @@ class UserSeeder extends Seeder
                 'id' => (string) Str::uuid(),
                 'name' => 'Admin StyleMuse',
                 'role' => 'admin',
-                'password' => Hash::make('password'),
+                'password' => Hash::make(config('stylemuse.admin_seed_password')),
                 'email_verified_at' => now(),
             ]
         );
@@ -33,7 +33,7 @@ class UserSeeder extends Seeder
                 'id' => (string) Str::uuid(),
                 'name' => 'Sari Dewi',
                 'role' => 'customer',
-                'password' => Hash::make('password'),
+                'password' => Hash::make(config('stylemuse.demo_seed_password')),
                 'email_verified_at' => now(),
             ]
         );
@@ -181,7 +181,7 @@ class UserSeeder extends Seeder
                     'id' => (string) Str::uuid(),
                     'name' => $cData['name'],
                     'role' => 'customer',
-                    'password' => Hash::make('password'),
+                    'password' => Hash::make(config('stylemuse.demo_seed_password')),
                     'email_verified_at' => now(),
                 ]
             );

@@ -85,7 +85,7 @@
                             <label for="image" class="block text-sm font-medium text-gray-700 mb-1">Product Image</label>
                             @if ($product->image)
                                 <div class="mb-2">
-                                    <img src="{{ asset('storage/' . $product->image) }}" alt="{{ $product->name }}" class="h-24 w-24 rounded-md object-cover">
+                                    <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="h-24 w-24 rounded-md object-cover">
                                     <p class="text-xs text-gray-500 mt-1">Current image. Upload a new one to replace.</p>
                                 </div>
                             @endif

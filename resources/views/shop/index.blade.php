@@ -163,7 +163,7 @@
 
                                         <a href="{{ route('shop.show', $product) }}" class="w-full h-full flex items-center justify-center group-hover:scale-105 transition-transform duration-500">
                                             @if ($product->image)
-                                                <img src="{{ asset('storage/' . $product->image) }}" alt="{{ $product->name }}" class="max-h-full max-w-full object-contain">
+                                                <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="max-h-full max-w-full object-contain">
                                             @else
                                                 <span class="font-serif-luxury text-3xl text-[#8C6D58] font-bold">{{ substr($product->name, 0, 1) }}</span>
                                             @endif

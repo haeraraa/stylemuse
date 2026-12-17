@@ -63,7 +63,7 @@ class ProductController extends Controller
 
         $imagePath = null;
         if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('products', 'public');
+            $imagePath = $request->file('image')->store('products', config('filesystems.product_disk'));
         }
 
         try {
@@ -110,7 +110,7 @@ class ProductController extends Controller
             });
         } catch (\Throwable $e) {
             if ($imagePath) {
-                Storage::disk('public')->delete($imagePath);
+                Storage::disk(config('filesystems.product_disk'))->delete($imagePath);
             }
             throw $e;
         }
@@ -148,9 +148,9 @@ class ProductController extends Controller
         $imagePath = $product->image;
         if ($request->hasFile('image')) {
             if ($product->image) {
-                Storage::disk('public')->delete($product->image);
+                Storage::disk(config('filesystems.product_disk'))->delete($product->image);
             }
-            $imagePath = $request->file('image')->store('products', 'public');
+            $imagePath = $request->file('image')->store('products', config('filesystems.product_disk'));
         }
 
         DB::transaction(function () use ($product, $validated, $imagePath) {
@@ -187,9 +187,14 @@ class ProductController extends Controller
             return back()->with('error', 'Produk ini masih ada di keranjang pelanggan dan tidak bisa dihapus.');
         }
 
+        // order_items keeps a foreign key to the variant (order history), so a sold product cannot be deleted.
+        if ($product->variants()->whereHas('orderItems')->exists()) {
+            return back()->with('error', 'Produk ini sudah pernah dipesan dan tidak bisa dihapus. Ubah statusnya menjadi "inactive" agar tidak tampil di toko.');
+        }
+
         DB::transaction(function () use ($product) {
             if ($product->image) {
-                Storage::disk('public')->delete($product->image);
+                Storage::disk(config('filesystems.product_disk'))->delete($product->image);
             }
             $product->tags()->delete();
             $product->variants()->each(function ($variant) {

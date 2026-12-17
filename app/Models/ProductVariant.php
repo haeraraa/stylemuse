@@ -29,6 +29,11 @@ class ProductVariant extends Model
         return $this->hasMany(InventoryMovement::class, 'variant_id');
     }
 
+    public function orderItems(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'variant_id');
+    }
+
     public function cartItems(): HasMany
     {
         return $this->hasMany(CartItem::class, 'variant_id');

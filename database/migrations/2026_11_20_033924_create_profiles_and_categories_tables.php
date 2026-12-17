@@ -1,46 +1,43 @@
 <?php
 
+use App\Support\DatabaseChecks;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        // Tabel profiles: menyimpan akun pengguna
         Schema::create('profiles', function (Blueprint $table) {
             $table->uuid('id')->primary();
 
-            $table->string('name', 100)->default('');
-            $table->string('role', 30)->default('customer');
+            $table->string('name', 255)->default('');
+            $table->string('role', 50)->default('customer');
+
+            $table->dateTime('created_at')->useCurrent();
+            $table->dateTime('updated_at')->useCurrent()->useCurrentOnUpdate();
 
             $table->string('email', 255)->unique();
             $table->string('password', 255);
 
-            $table->timestamp('email_verified_at')->nullable();
-            $table->string('remember_token', 100)->nullable();
-
-            $table->timestamps();
+            $table->dateTime('email_verified_at')->nullable();
+            $table->string('remember_token', 255)->nullable();
         });
+        DatabaseChecks::add('profiles', 'profiles_role_check', "role IN ('customer', 'admin')");
 
-        // Tabel categories: menyimpan kategori produk
         Schema::create('categories', function (Blueprint $table) {
-            $table->id();
+            $table->bigInteger('id', true);
 
-            $table->string('name', 100);
-            $table->string('slug', 120)->unique();
+            $table->string('name', 255);
+            $table->string('slug', 255)->unique();
 
-            $table->timestamps();
+            $table->dateTime('created_at')->useCurrent();
+            $table->dateTime('updated_at')->useCurrent()->useCurrentOnUpdate();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('categories');

@@ -109,7 +109,7 @@
                                         <div class="flex items-center gap-4">
                                             <div class="w-16 h-20 bg-[#F7F2EE] border border-[#E8E1D9] flex items-center justify-center overflow-hidden shrink-0">
                                                 @if ($item->variant->product->image)
-                                                    <img src="{{ asset('storage/' . $item->variant->product->image) }}" alt="{{ $item->variant->product->name }}" class="w-full h-full object-cover">
+                                                    <img src="{{ $item->variant->product->image_url }}" alt="{{ $item->variant->product->name }}" class="w-full h-full object-cover">
                                                 @else
                                                     <span class="font-serif-luxury font-bold text-xl text-[#8C6D58]">{{ substr($item->variant->product->name, 0, 1) }}</span>
                                                 @endif

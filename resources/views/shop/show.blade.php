@@ -54,7 +54,7 @@
                         </div>
 
                         @if ($product->image)
-                            <img src="{{ asset('storage/' . $product->image) }}" alt="{{ $product->name }}" class="max-h-[500px] w-auto object-contain group-hover:scale-105 transition-transform duration-500">
+                            <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="max-h-[500px] w-auto object-contain group-hover:scale-105 transition-transform duration-500">
                         @else
                             <div class="w-32 h-32 bg-white flex items-center justify-center text-[#8C6D58] font-serif-luxury text-5xl font-bold border border-[#E8E1D9]">
                                 {{ substr($product->name, 0, 1) }}
@@ -185,7 +185,7 @@
                             <a href="{{ route('shop.show', $rel) }}" class="bg-white border border-[#E8E1D9] hover:border-[#8C6D58] overflow-hidden group flex flex-col justify-between transition">
                                 <div class="aspect-[3/4] bg-[#F7F2EE] flex items-center justify-center p-4 relative overflow-hidden">
                                     @if ($rel->image)
-                                        <img src="{{ asset('storage/' . $rel->image) }}" alt="{{ $rel->name }}" class="max-h-full max-w-full object-contain group-hover:scale-105 transition duration-500">
+                                        <img src="{{ $rel->image_url }}" alt="{{ $rel->name }}" class="max-h-full max-w-full object-contain group-hover:scale-105 transition duration-500">
                                     @else
                                         <span class="font-serif-luxury text-3xl text-[#8C6D58] font-bold">{{ substr($rel->name, 0, 1) }}</span>
                                     @endif
